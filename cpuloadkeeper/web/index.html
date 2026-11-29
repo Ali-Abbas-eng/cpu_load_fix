@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPU Load Keeper</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Main">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <div><strong>CPU Load Keeper</strong><span id="brand-sub">Freeze protection</span></div>
+    </div>
+    <a href="#/overview" data-page="overview"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zm0 7h6v-5H4zm10 0h6v-9h-6zm0-16v5h6V4z"/></svg>Overview</a>
+    <a href="#/ladder" data-page="ladder"><svg viewBox="0 0 24 24"><path d="M4 20h4v-6H4zm6 0h4V9h-4zm6 0h4V4h-4z"/></svg>Load ladder</a>
+    <a href="#/powerups" data-page="powerups"><svg viewBox="0 0 24 24"><path d="M11 2h2v10h-2zm6.3 2.9 1.4 1.4A8 8 0 1 1 5.3 6.3l1.4 1.4a6 6 0 1 0 10.6 4.3 6 6 0 0 0-0-7.1z"/></svg>Power-ups<span class="badge" id="nav-freezes" hidden></span></a>
+    <a href="#/ai" data-page="ai"><svg viewBox="0 0 24 24"><path d="M12 2l1.8 4.7L18.5 8.5l-4.7 1.8L12 15l-1.8-4.7L5.5 8.5l4.7-1.8zm6 11 .9 2.1 2.1.9-2.1.9L18 19l-.9-2.1L15 16l2.1-.9zM6 15l.7 1.6 1.6.7-1.6.7L6 19.6l-.7-1.6-1.6-.7 1.6-.7z"/></svg>AI assistant<span class="badge" id="nav-ai" hidden></span></a>
+    <a href="#/activity" data-page="activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4v2h-2.6L14 22 10 6l-1.6 8H3z"/></svg>Activity log</a>
+    <a href="#/settings" data-page="settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.8a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.8a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Settings</a>
+    <div class="rail-foot">
+      <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">Connecting…</span></div>
+      <button class="ghost small" id="theme-btn" title="Switch light / dark">Theme</button>
+    </div>
+  </nav>
+  <main id="view" tabindex="-1"></main>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<div id="tooltip" role="tooltip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

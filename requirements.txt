@@ -1,0 +1,5 @@
+psutil>=5.9
+anthropic>=0.40
+openai>=1.40
+pystray>=0.19
+Pillow>=10.0

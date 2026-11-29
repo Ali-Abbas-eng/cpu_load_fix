@@ -1,0 +1,22 @@
+# CPU Load Keeper - systemd unit. PROTECTED: the AI agent cannot modify this file.
+# Installed by install.sh to /etc/systemd/system/cpuloadkeeper.service
+[Unit]
+Description=CPU Load Keeper (keeps a small CPU load so idle-freezing machines stay responsive)
+Documentation=https://github.com/Ali-Abbas-eng/cpu_load_fix
+After=local-fs.target
+
+[Service]
+Type=simple
+WorkingDirectory=@APP_DIR@
+ExecStart=@APP_DIR@/.venv/bin/python -m cpuloadkeeper service
+Environment=PYTHONUNBUFFERED=1
+# 0 = the user stopped protection (stay stopped until next boot); 75 = restart requested; anything else = crash
+Restart=on-failure
+RestartSec=3
+SuccessExitStatus=0
+# SIGTERM goes to the engine only, so it can write its clean-shutdown marker; workers are killed afterwards
+KillMode=mixed
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
