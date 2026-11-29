@@ -5,6 +5,7 @@ API calls need the token from api.json (readable only by admins/root and the ins
 import hmac
 import json
 import mimetypes
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -320,8 +321,25 @@ def make_server(engine, port, token, internal_secret=None):
         def do_DELETE(self):
             self._handle("DELETE")
 
+    class Server(ThreadingHTTPServer):
+        # Python's HTTP server sets SO_REUSEADDR, which on Windows lets a second process bind a port that is
+        # already in use - requests then reach the wrong program. Bind exclusively so a busy port is detected
+        # and the next free port is used instead.
+        allow_reuse_address = False
+
+        def server_bind(self):
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+        def handle_error(self, request, client_address):
+            import sys
+            if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+                return          # the dashboard window was closed mid-request - not worth a traceback
+            super().handle_error(request, client_address)
+
     mimetypes.add_type("application/javascript", ".js")
     mimetypes.add_type("image/svg+xml", ".svg")
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = Server(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     return srv

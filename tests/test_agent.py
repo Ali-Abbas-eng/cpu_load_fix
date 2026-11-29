@@ -132,6 +132,9 @@ class AgentEndToEnd(unittest.TestCase):
             self.assertEqual(get("/api/status")[0], 200)
             self.assertEqual(get("/api/status", token="wrong")[0], 401)
             self.assertEqual(get("/api/status", host="evil.example")[0], 403)
+            # a port that is already taken must be refused (Windows would otherwise share it silently)
+            with self.assertRaises(OSError):
+                make_server(eng, srv.server_address[1], "other")
             cfg_json = json.dumps(get("/api/ai/config")[1])
             self.assertNotIn("sk-test-secret", cfg_json)
             self.assertIn("3456", cfg_json)

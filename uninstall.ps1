@@ -35,6 +35,12 @@ $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 Write-Host "==> Deleting $InstallDir" -ForegroundColor Cyan
 Start-Sleep 1
 Remove-Item -Recurse -Force $InstallDir -ErrorAction SilentlyContinue
-if ($Purge) { Write-Host "==> Deleting reports and settings in $DataDir" -ForegroundColor Cyan; Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue }
+if ($Purge) {
+    Write-Host "==> Deleting reports and settings in $DataDir" -ForegroundColor Cyan
+    # older installers could leave files with an empty permission list; make them deletable first
+    & icacls $DataDir /setowner '*S-1-5-32-544' /T /C /Q 2>&1 | Out-Null
+    & icacls $DataDir /reset /T /C /Q 2>&1 | Out-Null
+    Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue
+}
 else { Write-Host "Your reports and settings were kept in $DataDir (use -Purge to delete them)." }
 Write-Host 'CPU Load Keeper was uninstalled.' -ForegroundColor Green

@@ -72,6 +72,21 @@ if (-not $isAdmin -and -not $TestRoot) {
 }
 
 New-Item -ItemType Directory -Force $DataDir | Out-Null
+
+# Data-folder permissions. Set them on the FOLDER only - files inherit them. (Installers up to dff0ad2 ran
+# icacls with /T, which left every file that already existed with an EMPTY permission list - even
+# administrators were denied - so re-installing failed. This repairs such folders first.)
+function Set-DataFolderAccess {
+    if (-not $isAdmin) { return }
+    $null = Invoke-Native icacls @($DataDir, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q')   # admins own everything again
+    $null = Invoke-Native icacls @($DataDir, '/reset', '/T', '/C', '/Q')                      # every file inherits from the folder
+    $out = Invoke-Native icacls @($DataDir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F',
+                                  "*${ClientSid}:(OI)(CI)RX", '*S-1-5-4:(OI)(CI)RX', '/C', '/Q')
+    if ($NativeExit) { $out | ForEach-Object { Note $_ } }
+    $secret = Join-Path $DataDir 'ai\secret.bin'       # the AI key stays readable by SYSTEM/admins only
+    if (Test-Path $secret) { $null = Invoke-Native icacls @($secret, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F', '/C', '/Q') }
+}
+Set-DataFolderAccess
 try { Start-Transcript -Path (Join-Path $DataDir 'install.log') -Force | Out-Null } catch { }
 $failed = $false
 try {
@@ -191,7 +206,7 @@ if ($TestRoot) {
     for ($i = 0; $i -lt 40 -and -not $up; $i++) { Start-Sleep -Milliseconds 750; $null = Invoke-Native $RPy @('-m', 'cpuloadkeeper', 'status'); $up = ($NativeExit -eq 0) }
     if ($up) { Invoke-Native $RPy @('-m', 'cpuloadkeeper', 'status') | Select-String '"level_name"|"mode"|"cpu":' | ForEach-Object { Note $_.Line.Trim() } }
     $null = Invoke-Native $RPy @('-m', 'cpuloadkeeper', 'stop')
-    $eng.WaitForExit(15000) | Out-Null
+    if (-not $eng.WaitForExit(15000)) { $null = Invoke-Native taskkill @('/T', '/F', '/PID', "$($eng.Id)") }
     Remove-Item Env:\CPULOADKEEPER_DATA
     if (-not $up) { Get-Content "$TestRoot\engine.err" -Tail 20 | ForEach-Object { Note $_ }; throw 'Smoke test: the engine did not answer.' }
     Write-Host 'Smoke test passed.' -ForegroundColor Green
@@ -201,10 +216,17 @@ if ($TestRoot) {
 # ------------------------------------------------------------------ 7. data folder and permissions
 Step "Preparing the data folder $DataDir"
 $install = @{ client_user = $ClientUser; client_sid = $ClientSid; installed = (Get-Date).ToString('o'); install_dir = $InstallDir } | ConvertTo-Json
-[IO.File]::WriteAllText((Join-Path $DataDir 'install.json'), $install, (New-Object Text.UTF8Encoding $false))
-# SYSTEM + Administrators: full; the installing account and signed-in users: read (to see reports and connect)
-$out = Invoke-Native icacls @($DataDir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', "*${ClientSid}:(OI)(CI)RX", '*S-1-5-4:(OI)(CI)RX', '/T', '/C', '/Q')
-if ($NativeExit) { $out | ForEach-Object { Note $_ } }
+$installJson = Join-Path $DataDir 'install.json'
+Remove-Item $installJson -Force -ErrorAction SilentlyContinue
+# permissions come from the folder (set by Set-DataFolderAccess): SYSTEM + Administrators full,
+# the installing account and signed-in users read-only
+[IO.File]::WriteAllText($installJson, $install, (New-Object Text.UTF8Encoding $false))
+# verify the service account will be able to write here (it runs as SYSTEM; admins have the same rights)
+$probe = Join-Path $DataDir 'events.jsonl'
+if (Test-Path $probe) {
+    try { $fs = [IO.File]::Open($probe, 'Append', 'Write', 'ReadWrite'); $fs.Close() }
+    catch { throw "The data folder is still not writable ($($_.Exception.Message)). Restart the computer and run the installer again." }
+}
 
 # ------------------------------------------------------------------ 8. register and start the service
 Step 'Registering the CpuLoadKeeper service (starts at every boot)'
