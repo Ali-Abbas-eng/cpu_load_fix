@@ -168,8 +168,13 @@ class ChangeManager:
                     (root / rel).parent.mkdir(parents=True, exist_ok=True)
                     (root / rel).write_text(text, encoding="utf-8")
             env = dict(os.environ, CPULOADKEEPER_DATA=str(Path(tmp) / "data"), PYTHONDONTWRITEBYTECODE="1")
-            steps = [("compile", [sys.executable, "-m", "compileall", "-q", "cpuloadkeeper"]),
-                     ("unit tests", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."])]
+            # The embedded Python runtime ignores the working directory/PYTHONPATH (._pth file), so put the
+            # staged copy first on sys.path explicitly - otherwise the tests would import the installed code.
+            unittest_cmd = ("import sys, runpy; sys.path.insert(0, %r); "
+                            "sys.argv = ['unittest', 'discover', '-s', 'tests', '-t', '.']; "
+                            "runpy.run_module('unittest', run_name='__main__')") % str(root)
+            steps = [("compile", [sys.executable, "-m", "compileall", "-q", str(Path(root) / "cpuloadkeeper")]),
+                     ("unit tests", [sys.executable, "-c", unittest_cmd])]
             results, passed = [], True
             for name, cmd in steps:
                 try:

@@ -63,15 +63,18 @@ else
     SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -n1)"
 fi
 
-# ------------------------------------------------------------------ 4. stop, copy
-if systemctl list-unit-files cpuloadkeeper.service >/dev/null 2>&1; then systemctl stop cpuloadkeeper 2>/dev/null || true; fi
-pkill -f "$APP_DIR/.venv/bin/python -m cpuloadkeeper" 2>/dev/null || true
+# ------------------------------------------------------------------ 4. remove the previous installation, copy
+[ "$SRC" != "$APP_DIR" ] || die "run the installer from the repository or the one-line command, not from $APP_DIR"
+step "Removing any previous installation (your reports and settings are kept)"
+if [ -d /run/systemd/system ] && systemctl cat cpuloadkeeper.service >/dev/null 2>&1; then
+    systemctl disable --now cpuloadkeeper.service >/dev/null 2>&1 || true
+fi
+pkill -f -- "-m cpuloadkeeper" 2>/dev/null || true
+sleep 2
+rm -rf "$APP_DIR" "$UNIT" /usr/local/bin/cpuloadkeeper "$DATA_DIR/api.json"
 step "Copying files to $APP_DIR"
 mkdir -p "$APP_DIR"
-if [ "$SRC" != "$APP_DIR" ]; then
-    find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
-    tar -C "$SRC" --exclude=.git --exclude=.venv --exclude=__pycache__ -cf - . | tar -C "$APP_DIR" -xf -
-fi
+tar -C "$SRC" --exclude=.git --exclude=.venv --exclude=__pycache__ --exclude=runtime -cf - . | tar -C "$APP_DIR" -xf -
 chown -R root:root "$APP_DIR"
 chmod -R go-w "$APP_DIR"
 
@@ -84,6 +87,14 @@ VPY="$APP_DIR/.venv/bin/python"
 SITE="$("$VPY" -c "import sysconfig;print(sysconfig.get_paths()['purelib'])")"
 echo "$APP_DIR" > "$SITE/cpuloadkeeper.pth"
 "$VPY" -c "from cpuloadkeeper.tray import make_icon; make_icon('', (0,95,184), 0, 256).save('$APP_DIR/cpuloadkeeper.png')" 2>/dev/null || true
+step "Checking the installation"
+SELFTEST="$(mktemp -d)"
+if ! (cd "$APP_DIR" && CPULOADKEEPER_DATA="$SELFTEST" "$VPY" -m unittest discover -s tests -t . >"$SELFTEST.log" 2>&1); then
+    tail -n 25 "$SELFTEST.log"
+    die "the self-test failed (details above)"
+fi
+note "$(grep '^Ran ' "$SELFTEST.log")"
+rm -rf "$SELFTEST" "$SELFTEST.log"
 
 # ------------------------------------------------------------------ 6. data folder (readable by your user)
 step "Preparing the data folder $DATA_DIR"
@@ -107,6 +118,19 @@ if [ "$HAVE_SYSTEMD" = 1 ]; then
     sed "s|@APP_DIR@|$APP_DIR|g" "$APP_DIR/service/linux/cpuloadkeeper.service" > "$UNIT"
     systemctl daemon-reload
     systemctl enable --now cpuloadkeeper.service >/dev/null
+    # let the signed-in user start/stop/restart the service from the tray and dashboard without a password
+    if [ -d /etc/polkit-1/rules.d ]; then
+        cat > /etc/polkit-1/rules.d/50-cpuloadkeeper.rules <<'EOF'
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "cpuloadkeeper.service" &&
+        ["start", "stop", "restart"].indexOf(action.lookup("verb")) >= 0 &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+EOF
+    fi
     if ! journalctl --list-boots >/dev/null 2>&1 || [ ! -d /var/log/journal ]; then
         mkdir -p /var/log/journal && systemctl restart systemd-journald 2>/dev/null || true
         note "enabled the persistent system journal (used to tell freezes from normal shutdowns)"
@@ -145,11 +169,15 @@ fi
 # ------------------------------------------------------------------ 9. wait for the service
 if [ "$HAVE_SYSTEMD" = 1 ]; then
     step "Waiting for the service to come up"
-    for _ in $(seq 1 40); do
+    for _ in $(seq 1 80); do
         if "$VPY" -m cpuloadkeeper status >/dev/null 2>&1; then OK=1; break; fi
         sleep 0.75
     done
-    [ "${OK:-0}" = 1 ] || note "the service did not answer yet - check:  journalctl -u cpuloadkeeper"
+    if [ "${OK:-0}" != 1 ]; then
+        echo "The service did not answer. Details:"
+        "$VPY" -m cpuloadkeeper doctor || true
+        die "the service did not start correctly (see the details above)"
+    fi
 fi
 
 echo

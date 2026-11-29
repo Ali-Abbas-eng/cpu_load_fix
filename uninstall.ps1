@@ -21,10 +21,14 @@ if (Get-Service CpuLoadKeeper -ErrorAction SilentlyContinue) {
     Stop-Service CpuLoadKeeper -Force -ErrorAction SilentlyContinue
     & sc.exe delete CpuLoadKeeper | Out-Null
 }
-Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath -like "$InstallDir\*" } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-CimInstance Win32_Process | Where-Object {
+    ($_.ExecutablePath -and $_.ExecutablePath -like "$InstallDir\*") -or ($_.CommandLine -and $_.CommandLine -like '*-m cpuloadkeeper*')
+} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep 3
 Write-Host '==> Removing the tray icon, Start-menu entry and command' -ForegroundColor Cyan
 Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'CpuLoadKeeperTray' -ErrorAction SilentlyContinue
+Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'CpuLoadKeeperTray', 'CpuLoadKeeper' -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $DataDir 'api.json') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\CPU Load Keeper.lnk') -ErrorAction SilentlyContinue
 $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 [Environment]::SetEnvironmentVariable('Path', (($path -split ';') | Where-Object { $_ -and $_ -ne $InstallDir }) -join ';', 'Machine')

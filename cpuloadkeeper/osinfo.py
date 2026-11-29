@@ -208,16 +208,24 @@ def _linux_evidence():
 
 # ----------------------------------------------------------------------------- file permissions for the local client
 
-def restrict_to_user(path: Path, client_user: str = None, secret=False):
-    """Data files: admins/root full access, the installing user read-only (nothing for `secret`)."""
+def restrict_to_user(path: Path, client=None, secret=False):
+    """Data files: admins/root full access; read-only for the installing user and (Windows) signed-in
+    users, so the tray and dashboard can connect; nothing for `secret` files.
+    ``client`` is install.json's dict ({client_user, client_sid}) or a user name."""
     path = Path(path)
     if not is_admin():
         return      # dev mode as a normal user: the files are already private to that user
+    info = client if isinstance(client, dict) else {"client_user": client}
+    client_user = info.get("client_user")
     try:
         if IS_WINDOWS:
             grants = ["*S-1-5-18:F", "*S-1-5-32-544:F"]      # SYSTEM, Administrators (SIDs work in any language)
-            if client_user and not secret:
-                grants.append(f"{client_user}:R")
+            if not secret:
+                grants.append("*S-1-5-4:R")                  # INTERACTIVE: whoever is signed in at the console
+                if info.get("client_sid"):
+                    grants.append(f"*{info['client_sid']}:R")
+                elif client_user:
+                    grants.append(f"{client_user}:R")
             args = ["icacls", str(path), "/inheritance:r"]
             for g in grants:
                 args += ["/grant:r", g]

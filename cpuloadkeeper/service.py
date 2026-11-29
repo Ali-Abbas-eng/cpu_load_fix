@@ -43,7 +43,7 @@ def main(argv):
     else:
         save_json(engine.p.api, {"port": port, "token": token, "pid": os.getpid(), "dev": dev})
         if not dev:
-            osinfo.restrict_to_user(engine.p.api, engine.install.get("client_user"))
+            osinfo.restrict_to_user(engine.p.api, engine.install)
         threading.Thread(target=server.serve_forever, name="api", daemon=True).start()
         print(f"CPU Load Keeper running. Dashboard API on http://127.0.0.1:{port}  data: {root}", flush=True)
 

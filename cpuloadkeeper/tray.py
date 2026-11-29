@@ -46,6 +46,7 @@ class Tray:
         M = pystray.MenuItem
         self.icon = pystray.Icon("cpuloadkeeper", make_icon("…", GREY), "CPU Load Keeper", menu=pystray.Menu(
             M("Open dashboard", self.open_dashboard, default=True),
+            M("Start protection", self.start_protection, visible=lambda i: self.status is None),
             M(lambda i: self._line(0), None, enabled=False),
             M(lambda i: self._line(1), None, enabled=False),
             M(lambda i: self._line(2), None, enabled=False),
@@ -73,6 +74,13 @@ class Tray:
             call("POST", path, body or {}, dev=self.dev)
         except (ServiceUnavailable, RuntimeError) as e:
             self.icon.notify(str(e), "CPU Load Keeper")
+
+    def start_protection(self):
+        def run():
+            from .client import ensure_service
+            ok, msg = ensure_service(self.dev)
+            self.icon.notify("Protection is running." if ok else msg, "CPU Load Keeper")
+        threading.Thread(target=run, daemon=True).start()
 
     def toggle_pause(self):
         if self.status and self.status.get("paused_until"):

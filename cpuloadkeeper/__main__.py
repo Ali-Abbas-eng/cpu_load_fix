@@ -6,6 +6,8 @@
     python -m cpuloadkeeper status            print the current status
     python -m cpuloadkeeper freeze            "I just had a freeze": record it and raise the load
     python -m cpuloadkeeper stop              stop the service until the next boot
+    python -m cpuloadkeeper start             start the service (and wait until it answers)
+    python -m cpuloadkeeper doctor            print diagnostics (service state, files, service log)
 """
 import json
 import sys
@@ -37,6 +39,15 @@ def main(argv=None):
             print(call("POST", "/api/freeze", {}, dev=dev))
         elif cmd == "stop":
             print(call("POST", "/api/service/stop", {}, dev=dev))
+        elif cmd == "start":
+            from .client import ensure_service
+            ok, msg = ensure_service(dev, progress=print)
+            print("Protection is running." if ok else msg)
+            return 0 if ok else 1
+        elif cmd == "doctor":
+            from .client import diagnostics, is_up
+            print("API answering:", is_up(dev))
+            print(diagnostics(dev))
         else:
             print(__doc__)
             return 2

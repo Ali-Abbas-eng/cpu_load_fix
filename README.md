@@ -34,8 +34,18 @@ When the install finishes, the dashboard opens (on Linux, run `cpuloadkeeper das
 * a **tray icon** shows the current load and status after you sign in,
 * the dashboard is in the **Start menu / app menu** as *CPU Load Keeper*, or run `cpuloadkeeper dashboard`.
 
-Running the same line again upgrades the app in place. Your reports and settings are kept.
+Nothing else is needed. On Windows the installer brings its **own private Python** inside the app folder, so it
+neither uses nor needs any Python already on the computer. Before it registers the service, it checks the installation
+by importing the app and running its self-test. Then it waits until the service actually answers.
+
+**Updating or repairing:** run the same line again. It **removes the previous installation completely** (service,
+tray entry, shortcuts, files) and installs the current version. Your reports and settings are kept.
 If you already downloaded the code, run `install.ps1` (Windows, right-click > *Run with PowerShell*) or `sudo ./install.sh` (Linux) from that folder instead.
+
+**If something goes wrong:** the dashboard starts the service itself when it is stopped, and shows a plain explanation
+if it can't. `cpuloadkeeper doctor` prints the details. Every install run is logged to
+`C:\ProgramData\CpuLoadKeeper\install.log`, and the service logs to `service.log` in the same folder
+(Linux: `journalctl -u cpuloadkeeper`).
 
 **Uninstall:**
 Windows: `powershell -ExecutionPolicy Bypass -File "C:\Program Files\CpuLoadKeeper\uninstall.ps1"`.
@@ -101,6 +111,8 @@ cpuloadkeeper dashboard     open the dashboard
 cpuloadkeeper status        print the live status as JSON
 cpuloadkeeper freeze        "I just had a freeze": record it and raise the load
 cpuloadkeeper stop          stop protection until the next boot
+cpuloadkeeper start         start protection again (any signed-in user can do this)
+cpuloadkeeper doctor        diagnostics: service state, files, last lines of the service log
 cpuloadkeeper tray          start the tray icon
 cpuloadkeeper service       run the service in the foreground (normally the service manager does this)
 ```
@@ -109,7 +121,7 @@ cpuloadkeeper service       run the service in the foreground (normally the serv
 
 | | Windows | Linux |
 |---|---|---|
-| App | `C:\Program Files\CpuLoadKeeper` | `/opt/cpuloadkeeper` |
+| App | `C:\Program Files\CpuLoadKeeper` (private Python in `runtime\`) | `/opt/cpuloadkeeper` (Python environment in `.venv/`) |
 | Reports, settings, AI history | `C:\ProgramData\CpuLoadKeeper` | `/var/lib/cpuloadkeeper` |
 | Service | `CpuLoadKeeper` (services.msc), log in `service.log` | `cpuloadkeeper.service` (`journalctl -u cpuloadkeeper`) |
 
@@ -124,6 +136,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt        # Windo
 python -m cpuloadkeeper service --dev      # runs as your user, data in a per-user dev folder
 python -m cpuloadkeeper dashboard --dev
 python -m unittest discover -s tests -t .  # unit tests + an end-to-end agent test against a fake model server
+powershell -ExecutionPolicy Bypass -File install.ps1 -TestRoot $env:TEMP\clk-test   # full Windows install into a folder (no admin, no service) + smoke test
 docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/tests/linux_smoke.sh   # Linux install + smoke test
 ```
 
